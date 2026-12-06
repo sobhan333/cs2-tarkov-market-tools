@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Anki Deck Generator & Web Player</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap');
+        
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #0f172a; /* Slate 900 */
+            color: #e2e8f0;
+        }
+
+        /* Scrollbar styling */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #1e293b; 
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #475569; 
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #64748b; 
+        }
+
+        .glass-panel {
+            background: rgba(30, 41, 59, 0.7);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(148, 163, 184, 0.1);
+        }
+
+        .card-content {
+            font-size: 1.5rem;
+            line-height: 2rem;
+        }
+        
+        /* Anki Button Styles */
+        .anki-btn {
+            transition: all 0.2s;
+        }
+        .anki-btn:active {
+            transform: scale(0.95);
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center p-4 md:p-8">
+
+    <!-- Header -->
+    <header class="w-full max-w-5xl mb-8 flex flex-col md:flex-row justify-between items-center gap-4">
+        <div class="flex items-center gap-3">
+            <div class="w-12 h-12 bg-blue-500 rounded-lg flex items-center justify-center shadow-lg shadow-blue-500/30">
+                <i class="fas fa-layer-group text-2xl text-white"></i>
+            </div>
+            <div>
+                <h1 class="text-2xl font-bold text-white">Anki Deck Builder</h1>
+                <p class="text-slate-400 text-sm">Convert notes & Practice online</p>
+            </div>
+        </div>
+        <button onclick="showHelp()" class="text-slate-400 hover:text-white transition-colors flex items-center gap-2 text-sm">
+            <i class="fas fa-circle-question"></i> How to import?
+        </button>
+    </header>
+
+    <!-- Main App Container -->
+    <div class="w-full max-w-5xl h-full flex-grow relative">
+        
+        <!-- VIEW 1: CONVERTER (Default) -->
+        <main id="converterMode" class="w-full grid grid-cols-1 lg:grid-cols-2 gap-6 h-full transition-opacity duration-300">
+            
+            <!-- Left: Input -->
+            <div class="glass-panel rounded-xl p-6 flex flex-col h-[600px] shadow-xl">
+                <div class="flex justify-between items-center mb-4">
+                    <h2 class="font-semibold text-lg text-blue-400">Input Text</h2>
+                    <button onclick="loadSample()" class="text-xs bg-slate-700 hover:bg-slate-600 px-3 py-1 rounded text-slate-300 transition-colors">
+                        Load Sample
+                    </button>
+                </div>
+                
+                <div class="relative flex-grow">
+                    <textarea id="rawInput" 
+                        class="w-full h-full bg-slate-900/50 border border-slate-700 rounded-lg p-4 font-mono text-sm text-slate-300 focus:outline-none focus:border-blue-500 resize-none placeholder-slate-600"
+                        placeholder="[Question] What is the capital of France?&#10;[Answer] Paris&#10;&#10;[Question] What is HTML?&#10;[Answer] HyperText Markup Language"></textarea>
+                </div>
+
+                <div class="mt-4 flex gap-3">
+                    <button onclick="parseContent()" class="flex-1 bg-blue-600 hover:bg-blue-500 text-white font-semibold py-2 px-4 rounded-lg shadow-lg shadow-blue-600/20 transition-all transform hover:translate-y-[-1px]">
+                        <i class="fas fa-sync-alt mr-2"></i> Process Cards
+                    </button>
+                    <button onclick="clearAll()" class="px-4 py-2 text-slate-400 hover:text-red-400 transition-colors">
+                        <i class="fas fa-trash"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Right: Preview & Output -->
+            <div class="glass-panel rounded-xl p-6 flex flex-col h-[600px] shadow-xl relative overflow-hidden">
+                <!-- Header with Filename Input -->
+                <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-4 z-10 gap-3">
+                    <h2 class="font-semibold text-lg text-green-400 whitespace-nowrap">Preview <span id="cardCount" class="text-xs text-slate-500 ml-2">(0 cards)</span></h2>
+                    
+                    <div class="flex gap-2 w-full sm:w-auto">
+                         <div class="relative flex-grow sm:flex-grow-0">
+                             <input type="text" id="fileNameInput" placeholder="anki_deck" 
+                                class="w-full sm:w-32 bg-slate-900/50 border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-slate-300 focus:outline-none focus:border-green-500 placeholder-slate-600 pr-10">
+                             <div class="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none">
+                                <span class="text-slate-500 text-xs">.txt</span>
+                             </div>
+                        </div>
+                        <button id="downloadBtn" onclick="downloadDeck()" disabled 
+                            class="whitespace-nowrap text-xs bg-green-600 hover:bg-green-500 disabled:opacity-50 disabled:cursor-not-allowed text-white px-3 py-1.5 rounded-lg shadow-lg shadow-green-600/20 transition-all font-semibold">
+                            <i class="fas fa-download mr-1"></i> Download
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Empty State -->
+                <div id="emptyState" class="absolute inset-0 flex flex-col items-center justify-center text-slate-500 z-0">
+                    <i class="fas fa-arrow-left text-4xl mb-4 opacity-20"></i>
+                    <p>Enter text and click Process</p>
+                </div>
+
+                <!-- List Container -->
+                <div id="previewList" class="flex-grow overflow-y-auto space-y-3 pr-2 z-10 hidden mb-14">
+                    <!-- Cards will be injected here -->
+                </div>
+
+                <!-- Practice CTA -->
+                <div id="practiceCta" class="absolute bottom-0 left-0 right-0 p-4 bg-gradient-to-t from-slate-900 via-slate-900/95 to-transparent z-20 hidden">
+                    <button onclick="startPractice()" class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-3 px-4 rounded-xl shadow-lg shadow-indigo-600/30 transition-all flex items-center justify-center gap-2 transform hover:-translate-y-1">
+                        <i class="fas fa-play"></i> Start Practice Session
+                    </button>
+                </div>
+            </div>
+        </main>
+
+        <!-- VIEW 2: PRACTICE MODE (Hidden by default) -->
+        <div id="practiceMode" class="hidden absolute inset-0 glass-panel rounded-xl shadow-2xl flex flex-col animate-fade-in">
+            
+            <!-- Practice Header -->
+            <div class="border-b border-slate-700/50 p-4 flex justify-between items-center">
+                <button onclick="exitPractice()" class="text-slate-400 hover:text-white flex items-center gap-2 text-sm font-semibold transition-colors">
+                    <i class="fas fa-arrow-left"></i> Back to Editor
+                </button>
+                <div class="text-slate-400 text-sm font-mono">
+                    <span id="practiceCounter" class="text-indigo-400 font-bold">1</span> / <span id="practiceTotal">10</span>
+                </div>
+                <div class="w-20"></div> <!-- Spacer for balance -->
+            </div>
+
+            <!-- Card Display Area -->
+            <div class="flex-grow flex flex-col items-center justify-center p-8 overflow-y-auto relative">
+                
+                <!-- Front Side -->
+                <div id="cardFront" class="text-center w-full max-w-2xl animate-fade-in-up">
+                    <div class="text-xs text-slate-500 uppercase tracking-widest mb-4 font-bold">Question</div>
+                    <div id="frontContent" class="card-content text-slate-200 font-medium">
+                        What is the powerhouse of the cell?
+                    </div>
+                </div>
+
+                <!-- Divider -->
+                <div id="cardDivider" class="w-full max-w-lg h-px bg-slate-700 my-8 hidden"></div>
+
+                <!-- Back Side -->
+                <div id="cardBack" class="text-center w-full max-w-2xl hidden">
+                    <div class="text-xs text-slate-500 uppercase tracking-widest mb-4 font-bold">Answer</div>
+                    <div id="backContent" class="card-content text-indigo-300">
+                        Mitochondria
+                    </div>
+                </div>
+
+                <!-- Finished State -->
+                <div id="sessionComplete" class="hidden text-center">
+                    <div class="w-20 h-20 bg-green-500/20 rounded-full flex items-center justify-center mx-auto mb-6 text-green-400 text-4xl">
+                        <i class="fas fa-flag-checkered"></i>
+                    </div>
+                    <h2 class="text-3xl font-bold text-white mb-2">Session Complete!</h2>
+                    <p class="text-slate-400 mb-8">You've reviewed all cards in this queue.</p>
+                    <button onclick="restartPractice()" class="bg-indigo-600 hover:bg-indigo-500 text-white px-6 py-3 rounded-lg font-bold mr-4">
+                        Review Again
+                    </button>
+                    <button onclick="exitPractice()" class="bg-slate-700 hover:bg-slate-600 text-white px-6 py-3 rounded-lg font-bold">
+                        Finish
+                    </button>
+                </div>
+
+            </div>
+
+            <!-- Footer Controls -->
+            <div class="border-t border-slate-700/50 p-6 bg-slate-900/30">
+                
+                <!-- State 1: Show Answer -->
+                <div id="controlsShow" class="flex justify-center">
+                    <button onclick="showAnswer()" class="w-full max-w-md bg-blue-600 hover:bg-blue-500 text-white font-bold py-4 rounded-xl shadow-lg transition-all text-lg">
+                        Show Answer <span class="text-blue-300 text-sm font-normal ml-2">(Space)</span>
+                    </button>
+                </div>
+
+                <!-- State 2: Rating Buttons -->
+                <div id="controlsRate" class="hidden grid grid-cols-4 gap-3 max-w-3xl mx-auto">
+                    <button onclick="rateCard('again')" class="anki-btn bg-slate-800 hover:bg-red-900/50 border border-slate-700 hover:border-red-500/50 text-white py-3 rounded-lg flex flex-col items-center">
+                        <span class="font-bold text-red-400">Again</span>
+                        <span class="text-xs text-slate-500 font-mono mt-1">&lt; 1m</span>
+                    </button>
+                    
+                    <button onclick="rateCard('hard')" class="anki-btn bg-slate-800 hover:bg-orange-900/50 border border-slate-700 hover:border-orange-500/50 text-white py-3 rounded-lg flex flex-col items-center">
+                        <span class="font-bold text-orange-400">Hard</span>
+                        <span class="text-xs text-slate-500 font-mono mt-1">2d</span>
+                    </button>
+                    
+                    <button onclick="rateCard('good')" class="anki-btn bg-slate-800 hover:bg-green-900/50 border border-slate-700 hover:border-green-500/50 text-white py-3 rounded-lg flex flex-col items-center">
+                        <span class="font-bold text-green-400">Good</span>
+                        <span class="text-xs text-slate-500 font-mono mt-1">4d</span>
+                    </button>
+                    
+                    <button onclick="rateCard('easy')" class="anki-btn bg-slate-800 hover:bg-blue-900/50 border border-slate-700 hover:border-blue-500/50 text-white py-3 rounded-lg flex flex-col items-center">
+                        <span class="font-bold text-blue-400">Easy</span>
+                        <span class="text-xs text-slate-500 font-mono mt-1">7d</span>
+                    </button>
+                </div>
+                
+                <div id="controlsHidden" class="hidden h-[74px]"></div> <!-- Spacer for Finished state -->
+
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Modal for Help -->
+    <div id="helpModal" class="fixed inset-0 bg-black/80 backdrop-blur-sm hidden z-50 flex items-center justify-center p-4">
+        <div class="bg-slate-800 border border-slate-700 rounded-xl p-6 max-w-md w-full shadow-2xl">
+            <h3 class="text-xl font-bold text-white mb-4">How to Import to Anki</h3>
+            <ol class="list-decimal list-inside space-y-3 text-slate-300 text-sm">
+                <li>Download the file generated by this tool.</li>
+                <li>Open the <strong>Anki</strong> desktop application.</li>
+                <li>Go to <span class="bg-slate-700 px-1 rounded text-white">File</span> > <span class="bg-slate-700 px-1 rounded text-white">Import...</span></li>
+                <li>Select the downloaded <strong>.txt</strong> file.</li>
+                <li>The deck <strong>will be named automatically</strong> based on your filename.</li>
+                <li>Click <strong>Import</strong>.</li>
+            </ol>
+            <div class="mt-6 flex justify-end">
+                <button onclick="closeHelp()" class="bg-slate-700 hover:bg-slate-600 text-white px-4 py-2 rounded-lg transition-colors">
+                    Got it
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Notification Toast -->
+    <div id="toast" class="fixed bottom-8 left-1/2 transform -translate-x-1/2 bg-slate-800 text-white px-6 py-3 rounded-full shadow-2xl border border-slate-700 flex items-center gap-3 transition-all duration-300 opacity-0 translate-y-10 z-50">
+        <i class="fas fa-check-circle text-green-400"></i>
+        <span id="toastMsg">Action Successful</span>
+    </div>
+
+    <script>
+        // Global storage
+        let parsedCards = [];
+        
+        // Practice Session State
+        let practiceQueue = [];
+        let currentCardIndex = 0;
+        let isAnswerShown = false;
+        let isPracticeActive = false;
+
+        // --- CONVERTER LOGIC ---
+
+        function loadSample() {
+            const sample = `[Question] 
+What is the powerhouse of the cell?
+[Answer] 
+The Mitochondria.
+
+[Question] 
+Define: HTML
+[Answer] 
+HyperText Markup Language.
+It is the standard markup language for documents designed to be displayed in a web browser.
+
+[Question]
+What is the formula for the area of a circle?
+[Answer]
+A = πr²`;
+            document.getElementById('rawInput').value = sample;
+            parseContent();
+            showToast("Sample data loaded");
+        }
+
+        function clearAll() {
+            if(confirm("Clear all text and cards?")) {
+                document.getElementById('rawInput').value = "";
+                parsedCards = [];
+                updatePreview();
+                showToast("Cleared");
+            }
+        }
+
+        function parseContent() {
+            const raw = document.getElementById('rawInput').value;
+            if (!raw.trim()) {
+                showToast("Input is empty!", true);
+                return;
+            }
+
+            const regex = /\[Question\]([\s\S]*?)\[Answer\]([\s\S]*?)(?=\[Question\]|$)/gi;
+            
+            parsedCards = [];
+            let match;
+
+            while ((match = regex.exec(raw)) !== null) {
+                const question = match[1].trim();
+                const answer = match[2].trim();
+
+                if (question && answer) {
+                    parsedCards.push({ q: question, a: answer });
+                }
+            }
+
+            if (parsedCards.length === 0) {
+                showToast("No valid tags found. Use [Question] and [Answer]", true);
+            } else {
+                showToast(`Parsed ${parsedCards.length} cards`);
+            }
+            
+            updatePreview();
+        }
+
+        function updatePreview() {
+            const container = document.getElementById('previewList');
+            const emptyState = document.getElementById('emptyState');
+            const countLabel = document.getElementById('cardCount');
+            const dlBtn = document.getElementById('downloadBtn');
+            const practiceCta = document.getElementById('practiceCta');
+
+            container.innerHTML = "";
+            countLabel.innerText = `(${parsedCards.length} cards)`;
+
+            if (parsedCards.length === 0) {
+                emptyState.classList.remove('hidden');
+                container.classList.add('hidden');
+                practiceCta.classList.add('hidden');
+                dlBtn.disabled = true;
+                return;
+            }
+
+            emptyState.classList.add('hidden');
+            container.classList.remove('hidden');
+            practiceCta.classList.remove('hidden');
+            dlBtn.disabled = false;
+
+            parsedCards.forEach((card, index) => {
+                const cardEl = document.createElement('div');
+                cardEl.className = "bg-slate-800/50 border border-slate-700 rounded-lg p-3 hover:border-blue-500/50 transition-colors group";
+                
+                const safeQ = escapeHtml(card.q).replace(/\n/g, '<br>');
+                const safeA = escapeHtml(card.a).replace(/\n/g, '<br>');
+
+                cardEl.innerHTML = `
+                    <div class="flex justify-between items-start mb-2">
+                        <span class="text-xs font-bold text-blue-400 uppercase tracking-wider">Card ${index + 1}</span>
+                        <i class="fas fa-check-circle text-green-500/50 text-sm"></i>
+                    </div>
+                    <div class="mb-2">
+                        <span class="text-xs text-slate-500 block mb-1">Front</span>
+                        <div class="text-sm text-slate-200">${safeQ}</div>
+                    </div>
+                    <div class="border-t border-slate-700/50 pt-2">
+                        <span class="text-xs text-slate-500 block mb-1">Back</span>
+                        <div class="text-sm text-slate-300">${safeA}</div>
+                    </div>
+                `;
+                container.appendChild(cardEl);
+            });
+        }
+
+        function downloadDeck() {
+            if (parsedCards.length === 0) return;
+
+            let fileName = document.getElementById('fileNameInput').value.trim();
+            if (!fileName) fileName = `anki_deck_${new Date().toISOString().slice(0,10)}`;
+            if (fileName.toLowerCase().endsWith('.txt')) fileName = fileName.slice(0, -4);
+
+            let fileContent = "#separator:Tab\n#html:true\n";
+            fileContent += `#deck:${fileName}\n`;
+
+            parsedCards.forEach(card => {
+                let cleanQ = escapeHtml(card.q.replace(/\t/g, "    ")).replace(/\n/g, "<br>");
+                let cleanA = escapeHtml(card.a.replace(/\t/g, "    ")).replace(/\n/g, "<br>");
+                fileContent += `${cleanQ}\t${cleanA}\n`;
+            });
+
+            const blob = new Blob([fileContent], { type: 'text/plain;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `${fileName}.txt`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            
+            showToast(`Downloaded & Deck set to "${fileName}"`);
+            showHelp(); 
+        }
+
+        // --- PRACTICE MODE LOGIC ---
+
+        function startPractice() {
+            if(parsedCards.length === 0) return;
+
+            // Initialize Queue (Clone original)
+            practiceQueue = [...parsedCards];
+            currentCardIndex = 0;
+            isPracticeActive = true;
+
+            // Switch UI
+            document.getElementById('converterMode').classList.add('hidden');
+            document.getElementById('practiceMode').classList.remove('hidden');
+
+            renderCard();
+        }
+
+        function exitPractice() {
+            isPracticeActive = false;
+            document.getElementById('practiceMode').classList.add('hidden');
+            document.getElementById('converterMode').classList.remove('hidden');
+        }
+
+        function restartPractice() {
+            startPractice();
+        }
+
+        function renderCard() {
+            const frontEl = document.getElementById('cardFront');
+            const backEl = document.getElementById('cardBack');
+            const dividerEl = document.getElementById('cardDivider');
+            const completeEl = document.getElementById('sessionComplete');
+            
+            const btnShow = document.getElementById('controlsShow');
+            const btnRate = document.getElementById('controlsRate');
+            const btnHidden = document.getElementById('controlsHidden');
+
+            const countEl = document.getElementById('practiceCounter');
+            const totalEl = document.getElementById('practiceTotal');
+
+            // Check if done
+            if(currentCardIndex >= practiceQueue.length) {
+                frontEl.classList.add('hidden');
+                backEl.classList.add('hidden');
+                dividerEl.classList.add('hidden');
+                completeEl.classList.remove('hidden');
+                
+                btnShow.classList.add('hidden');
+                btnRate.classList.add('hidden');
+                btnHidden.classList.remove('hidden');
+                return;
+            }
+
+            // Reset UI for new card
+            completeEl.classList.add('hidden');
+            frontEl.classList.remove('hidden');
+            dividerEl.classList.add('hidden');
+            backEl.classList.add('hidden');
+            
+            btnShow.classList.remove('hidden');
+            btnRate.classList.add('hidden');
+            btnHidden.classList.add('hidden');
+
+            // Load Content
+            const card = practiceQueue[currentCardIndex];
+            document.getElementById('frontContent').innerHTML = escapeHtml(card.q).replace(/\n/g, '<br>');
+            document.getElementById('backContent').innerHTML = escapeHtml(card.a).replace(/\n/g, '<br>');
+
+            countEl.innerText = currentCardIndex + 1;
+            totalEl.innerText = practiceQueue.length;
+            isAnswerShown = false;
+        }
+
+        function showAnswer() {
+            if(!isPracticeActive) return;
+            document.getElementById('cardDivider').classList.remove('hidden');
+            document.getElementById('cardBack').classList.remove('hidden');
+            document.getElementById('controlsShow').classList.add('hidden');
+            document.getElementById('controlsRate').classList.remove('hidden');
+            isAnswerShown = true;
+        }
+
+        function rateCard(rating) {
+            if(!isPracticeActive) return;
+            
+            const currentCard = practiceQueue[currentCardIndex];
+
+            if(rating === 'again') {
+                // Move card to end of queue to practice again
+                practiceQueue.push(currentCard);
+            }
+            
+            // Move to next card (even if 'Again', we move the pointer forward, 
+            // the 'Again' card was just appended to end)
+            currentCardIndex++;
+            renderCard();
+        }
+
+        // Keyboard Shortcuts
+        document.addEventListener('keydown', (e) => {
+            if (!isPracticeActive) return;
+            // Ignore if typing in an input
+            if(e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT') return;
+
+            if (e.code === 'Space') {
+                e.preventDefault();
+                if (!isAnswerShown) {
+                    showAnswer();
+                } else {
+                    rateCard('good'); // Default spacebar action on Anki is 'Good'
+                }
+            } else if (isAnswerShown) {
+                if(e.key === '1') rateCard('again');
+                if(e.key === '2') rateCard('hard');
+                if(e.key === '3') rateCard('good');
+                if(e.key === '4') rateCard('easy');
+            }
+        });
+
+        // --- Utilities ---
+
+        function escapeHtml(text) {
+            const map = {
+                '&': '&amp;',
+                '<': '&lt;',
+                '>': '&gt;',
+                '"': '&quot;',
+                "'": '&#039;'
+            };
+            return text.replace(/[&<>"']/g, function(m) { return map[m]; });
+        }
+
+        function showToast(msg, isError = false) {
+            const toast = document.getElementById('toast');
+            const msgSpan = document.getElementById('toastMsg');
+            const icon = toast.querySelector('i');
+
+            msgSpan.innerText = msg;
+            
+            if (isError) {
+                icon.className = "fas fa-exclamation-circle text-red-400";
+            } else {
+                icon.className = "fas fa-check-circle text-green-400";
+            }
+
+            toast.classList.remove('translate-y-10', 'opacity-0');
+            setTimeout(() => {
+                toast.classList.add('translate-y-10', 'opacity-0');
+            }, 3000);
+        }
+
+        function showHelp() {
+            document.getElementById('helpModal').classList.remove('hidden');
+        }
+
+        function closeHelp() {
+            document.getElementById('helpModal').classList.add('hidden');
+        }
+
+        document.getElementById('helpModal').addEventListener('click', (e) => {
+            if (e.target.id === 'helpModal') closeHelp();
+        });
+
+    </script>
+</body>
+</html>
